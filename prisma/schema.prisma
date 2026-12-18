@@ -9,15 +9,16 @@ datasource db {
 
 model User {
   id          String   @id
-  name        String   @db.Char(30)
-  username    String   @unique @db.Char(64)
+  name        String   @db.VarChar(30)
+username    String   @unique @db.VarChar(64)
+location    String?  @db.VarChar(30)
+website     String?  @db.VarChar(100)
+bio         String?  @db.VarChar(255)
   email       String   @unique
   imageUrl    String
   bannerUrl   String?
-  location    String?  @db.Char(30)
-  website     String?  @db.Char(100)
   isCompleted Boolean  @default(false)
-  bio         String?  @db.Char(255)
+  isGuest Boolean @default(false)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
@@ -62,7 +63,7 @@ model Notification {
 
 model Thread {
   id            String         @id @default(uuid())
-  text          String         @db.Char(255)
+  text String @db.VarChar(280)
   parentId      String?
   userId        String
   imageUrl      String?

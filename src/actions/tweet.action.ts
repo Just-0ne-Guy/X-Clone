@@ -1,27 +1,33 @@
 "use server";
-
+import { auth } from "@clerk/nextjs";
 import {
-	CreateTweetActionProps,
-	GetTweetsActionProps,
-	ToggleLikeActionProps,
-	ToggleBookmarkActionProps,
-	GetTweetsBySearchActionProps,
+  CreateTweetActionProps,
+  GetTweetsActionProps,
+  ToggleLikeActionProps,
+  ToggleBookmarkActionProps,
+  GetTweetsBySearchActionProps,
 } from "@/interfaces/tweet.interface";
 import prisma from "@/lib/prismadb";
 import {
-	CreateTweetActionType,
-	DeleteBookmarksAction,
-	DeleteTweetActionType,
-	GetTotalBookmarksActionType,
-	GetTotalTweetsActionType,
-	GetTweetActionType,
-	GetTweetsActionType,
-	ToggleBookmarkActionType,
-	ToggleLikeActionType,
-	WhereFilter,
+  CreateTweetActionType,
+  DeleteBookmarksAction,
+  DeleteTweetActionType,
+  GetTotalBookmarksActionType,
+  GetTotalTweetsActionType,
+  GetTweetActionType,
+  GetTweetsActionType,
+  ToggleBookmarkActionType,
+  ToggleLikeActionType,
+  WhereFilter,
 } from "@/types/tweet.type";
 import { revalidatePath } from "next/cache";
+function verifyUser(userId: string) {
+  const { userId: authenticatedUserId } = auth();
 
+  if (!authenticatedUserId || authenticatedUserId !== userId) {
+    throw new Error("Unauthorized");
+  }
+}
 /**
  * Creates a new tweet action.
  *
@@ -34,26 +40,27 @@ import { revalidatePath } from "next/cache";
  * @return {Promise<CreateTweetActionType>} The created tweet action.
  */
 export const createTweetAction = async ({
-	userId,
-	imageUrl,
-	text,
-	parentId,
-	path,
+  userId,
+  imageUrl,
+  text,
+  parentId,
+  path,
 }: CreateTweetActionProps): Promise<CreateTweetActionType> => {
-	try {
-		return await prisma.thread.create({
-			data: {
-				userId,
-				imageUrl,
-				text,
-				parentId,
-			},
-		});
-	} catch (error) {
-		console.log("[ERROR_CREATE_TWEET_ACTION]", error);
-	} finally {
-		revalidatePath(path);
-	}
+  try {
+    verifyUser(userId);
+    return await prisma.thread.create({
+      data: {
+        userId,
+        imageUrl,
+        text,
+        parentId,
+      },
+    });
+  } catch (error) {
+    console.log("[ERROR_CREATE_TWEET_ACTION]", error);
+  } finally {
+    revalidatePath(path);
+  }
 };
 
 /**
@@ -63,40 +70,40 @@ export const createTweetAction = async ({
  * @return {Promise<GetTweetActionType>} A promise that resolves to the tweet action object, or null if not found.
  */
 export async function getTweetAction(id: string): Promise<GetTweetActionType> {
-	try {
-		if (!id) throw new Error("id required");
+  try {
+    if (!id) throw new Error("id required");
 
-		const existingTweet = await prisma.thread.findFirst({
-			where: { id },
-		});
+    const existingTweet = await prisma.thread.findFirst({
+      where: { id },
+    });
 
-		if (!existingTweet) return;
+    if (!existingTweet) return;
 
-		return await prisma.thread.findFirst({
-			where: { id },
-			include: {
-				user: {
-					select: {
-						id: true,
-						imageUrl: true,
-						name: true,
-						username: true,
-						followers: true,
-						followings: true,
-					},
-				},
-				bookmarks: true,
-				likes: true,
-				_count: {
-					select: {
-						replies: true,
-					},
-				},
-			},
-		});
-	} catch (error) {
-		console.log("[ERROR_GET_TWEET_ACTION]", error);
-	}
+    return await prisma.thread.findFirst({
+      where: { id },
+      include: {
+        user: {
+          select: {
+            id: true,
+            imageUrl: true,
+            name: true,
+            username: true,
+            followers: true,
+            followings: true,
+          },
+        },
+        bookmarks: true,
+        likes: true,
+        _count: {
+          select: {
+            replies: true,
+          },
+        },
+      },
+    });
+  } catch (error) {
+    console.log("[ERROR_GET_TWEET_ACTION]", error);
+  }
 }
 
 /**
@@ -115,88 +122,88 @@ export async function getTweetAction(id: string): Promise<GetTweetActionType> {
  * @return {Promise<GetTweetsActionType>} - A promise that resolves to the retrieved tweets.
  */
 export async function getTweetsAction({
-	size = 30,
-	page = 0,
-	userId,
-	isFollowing = false,
-	isBookmarks = false,
-	isProfile = false,
-	isReplies = false,
-	isLikes = false,
-	parentId = "",
+  size = 30,
+  page = 0,
+  userId,
+  isFollowing = false,
+  isBookmarks = false,
+  isProfile = false,
+  isReplies = false,
+  isLikes = false,
+  parentId = "",
 }: GetTweetsActionProps): Promise<GetTweetsActionType> {
-	try {
-		if (!userId) throw new Error("userId required");
+  try {
+    if (!userId) throw new Error("userId required");
 
-		const skip = size * page;
+    const skip = size * page;
 
-		const whereFilter = {
-			parentId: isReplies ? { not: null } : parentId ? parentId : null,
-			user: {
-				followers: isFollowing ? { some: { followingId: userId } } : undefined,
-			},
-		} as WhereFilter;
+    const whereFilter = {
+      parentId: parentId ? parentId : isReplies ? { not: null } : null,
+      user: {
+        followers: isFollowing ? { some: { followingId: userId } } : undefined,
+      },
+    } as WhereFilter;
 
-		if (isBookmarks) {
-			whereFilter.bookmarks = {
-				some: {
-					userId,
-				},
-			};
-		}
+    if (isBookmarks) {
+      whereFilter.bookmarks = {
+        some: {
+          userId,
+        },
+      };
+    }
 
-		if (isProfile) {
-			whereFilter.userId = userId;
-		}
+    if (isProfile) {
+      whereFilter.userId = userId;
+    }
 
-		if (isLikes) {
-			whereFilter.likes = {
-				some: {
-					userId,
-				},
-			};
-		}
+    if (isLikes) {
+      whereFilter.likes = {
+        some: {
+          userId,
+        },
+      };
+    }
 
-		const data = await prisma.thread.findMany({
-			where: whereFilter,
-			include: {
-				user: {
-					select: {
-						id: true,
-						imageUrl: true,
-						name: true,
-						username: true,
-						followers: true,
-						followings: true,
-					},
-				},
-				bookmarks: true,
-				likes: true,
-				_count: {
-					select: {
-						replies: true,
-					},
-				},
-			},
-			orderBy: {
-				createdAt: "desc",
-			},
-			skip,
-			take: size,
-		});
+    const data = await prisma.thread.findMany({
+      where: whereFilter,
+      include: {
+        user: {
+          select: {
+            id: true,
+            imageUrl: true,
+            name: true,
+            username: true,
+            followers: true,
+            followings: true,
+          },
+        },
+        bookmarks: true,
+        likes: true,
+        _count: {
+          select: {
+            replies: true,
+          },
+        },
+      },
+      orderBy: {
+        createdAt: "desc",
+      },
+      skip,
+      take: size,
+    });
 
-		const totalCount = await prisma.thread.count({
-			where: whereFilter,
-		});
-		const hasNext = Boolean(totalCount - skip - data.length);
+    const totalCount = await prisma.thread.count({
+      where: whereFilter,
+    });
+    const hasNext = skip + data.length < totalCount;
 
-		return {
-			data,
-			hasNext,
-		};
-	} catch (error) {
-		console.log("[GET_TWEETS_ACTION]", error);
-	}
+    return {
+      data,
+      hasNext,
+    };
+  } catch (error) {
+    console.log("[GET_TWEETS_ACTION]", error);
+  }
 }
 
 /**
@@ -213,50 +220,50 @@ export async function getTweetsAction({
  * @return {Promise<GetTotalTweetsActionType>} The total number of tweets that match the criteria, or undefined if an error occurs.
  */
 export async function getTotalTweetsAction({
-	userId,
-	isFollowing = false,
-	isBookmarks = false,
-	isProfile = false,
-	isReplies = false,
-	isLikes = false,
-	parentId = "",
+  userId,
+  isFollowing = false,
+  isBookmarks = false,
+  isProfile = false,
+  isReplies = false,
+  isLikes = false,
+  parentId = "",
 }: GetTweetsActionProps): Promise<GetTotalTweetsActionType> {
-	try {
-		if (!userId) throw new Error("userId required");
+  try {
+    if (!userId) throw new Error("userId required");
 
-		const whereFilter = {
-			parentId: isReplies ? { not: null } : parentId ? parentId : null,
-			user: {
-				followers: isFollowing ? { some: { followingId: userId } } : undefined,
-			},
-		} as WhereFilter;
+    const whereFilter = {
+      parentId: parentId ? parentId : isReplies ? { not: null } : null,
+      user: {
+        followers: isFollowing ? { some: { followingId: userId } } : undefined,
+      },
+    } as WhereFilter;
 
-		if (isBookmarks) {
-			whereFilter.bookmarks = {
-				some: {
-					userId,
-				},
-			};
-		}
+    if (isBookmarks) {
+      whereFilter.bookmarks = {
+        some: {
+          userId,
+        },
+      };
+    }
 
-		if (isProfile) {
-			whereFilter.userId = userId;
-		}
+    if (isProfile) {
+      whereFilter.userId = userId;
+    }
 
-		if (isLikes) {
-			whereFilter.likes = {
-				some: {
-					userId,
-				},
-			};
-		}
+    if (isLikes) {
+      whereFilter.likes = {
+        some: {
+          userId,
+        },
+      };
+    }
 
-		return await prisma.thread.count({
-			where: whereFilter,
-		});
-	} catch (error) {
-		console.info("[ERROR_GET_TOTAL_TWEETS_ACTION]", error);
-	}
+    return await prisma.thread.count({
+      where: whereFilter,
+    });
+  } catch (error) {
+    console.info("[ERROR_GET_TOTAL_TWEETS_ACTION]", error);
+  }
 }
 
 /**
@@ -269,82 +276,82 @@ export async function getTotalTweetsAction({
  * @return {Promise<GetTweetsActionType>} A promise that resolves to an object containing the retrieved tweets and a flag indicating whether there is more data to fetch.
  */
 export async function getTweetsBySearchAction({
-	size = 30,
-	page = 0,
-	searchQuery = "",
+  size = 30,
+  page = 0,
+  searchQuery = "",
 }: GetTweetsBySearchActionProps): Promise<GetTweetsActionType> {
-	try {
-		const skip = size * page;
+  try {
+    const skip = size * page;
 
-		const whereFilter = {
-			parentId: null,
-			OR: [
-				{
-					text: {
-						contains: searchQuery,
-					},
-				},
-				{
-					user: {
-						OR: [
-							{
-								name: {
-									contains: searchQuery,
-								},
-							},
-							{
-								username: {
-									contains: searchQuery,
-								},
-							},
-						],
-					},
-				},
-			],
-		} as any;
+    const whereFilter = {
+      parentId: null,
+      OR: [
+        {
+          text: {
+            contains: searchQuery,
+          },
+        },
+        {
+          user: {
+            OR: [
+              {
+                name: {
+                  contains: searchQuery,
+                },
+              },
+              {
+                username: {
+                  contains: searchQuery,
+                },
+              },
+            ],
+          },
+        },
+      ],
+    } as any;
 
-		const data = await prisma.thread.findMany({
-			where: whereFilter,
-			include: {
-				user: {
-					select: {
-						id: true,
-						username: true,
-						name: true,
-						imageUrl: true,
-						followers: true,
-						followings: true,
-					},
-				},
-				likes: true,
-				bookmarks: true,
-				_count: {
-					select: {
-						replies: true,
-					},
-				},
-			},
-			orderBy: {
-				likes: {
-					_count: "desc",
-				},
-			},
-			skip,
-			take: size,
-		});
+    const data = await prisma.thread.findMany({
+      where: whereFilter,
+      include: {
+        user: {
+          select: {
+            id: true,
+            username: true,
+            name: true,
+            imageUrl: true,
+            followers: true,
+            followings: true,
+          },
+        },
+        likes: true,
+        bookmarks: true,
+        _count: {
+          select: {
+            replies: true,
+          },
+        },
+      },
+      orderBy: {
+        likes: {
+          _count: "desc",
+        },
+      },
+      skip,
+      take: size,
+    });
 
-		const remainingData = await prisma.thread.count({
-			where: whereFilter,
-		});
-		const hasNext = Boolean(remainingData - skip - data.length);
+    const remainingData = await prisma.thread.count({
+      where: whereFilter,
+    });
+    const hasNext = skip + data.length < remainingData;
 
-		return {
-			data,
-			hasNext,
-		};
-	} catch (error) {
-		console.info("[ERROR_GET_TWEETS_BY_SEARCH_ACTION]", error);
-	}
+    return {
+      data,
+      hasNext,
+    };
+  } catch (error) {
+    console.info("[ERROR_GET_TWEETS_BY_SEARCH_ACTION]", error);
+  }
 }
 
 /**
@@ -355,20 +362,28 @@ export async function getTweetsBySearchAction({
  * @returns {Promise<DeleteTweetActionType>} The result of the delete operation.
  */
 export async function deleteTweetAction(
-	id: string,
-	path: string,
+  id: string,
+  path: string,
 ): Promise<DeleteTweetActionType> {
-	try {
-		if (!id) throw new Error("id required");
+  try {
+    const { userId } = auth();
 
-		return await prisma.thread.delete({
-			where: { id },
-		});
-	} catch (error) {
-		console.log("[ERROR_DELETE_TWEET_ACTION]", error);
-	} finally {
-		revalidatePath(path);
-	}
+    if (!userId) throw new Error("Unauthorized");
+    if (!id) throw new Error("id required");
+
+    const deletedTweet = await prisma.thread.delete({
+      where: {
+        id,
+        userId,
+      },
+    });
+
+    revalidatePath(path);
+
+    return deletedTweet;
+  } catch (error) {
+    console.log("[ERROR_DELETE_TWEET_ACTION]", error);
+  }
 }
 
 /**
@@ -381,34 +396,35 @@ export async function deleteTweetAction(
  * @return {Promise<ToggleLikeActionType>} - The result of the like action.
  */
 export async function toggleLikeAction({
-	userId = "",
-	threadId = "",
-	path,
+  userId = "",
+  threadId = "",
+  path,
 }: ToggleLikeActionProps): Promise<ToggleLikeActionType> {
-	try {
-		const existingLike = await prisma.like.findFirst({
-			where: {
-				userId,
-				threadId,
-			},
-		});
+  try {
+    verifyUser(userId);
+    const existingLike = await prisma.like.findFirst({
+      where: {
+        userId,
+        threadId,
+      },
+    });
 
-		if (existingLike)
-			return await prisma.like.delete({
-				where: { id: existingLike.id },
-			});
+    if (existingLike)
+      return await prisma.like.delete({
+        where: { id: existingLike.id },
+      });
 
-		return await prisma.like.create({
-			data: {
-				userId,
-				threadId,
-			},
-		});
-	} catch (error) {
-		console.log("[ERROR_TOGGLE_LIKE_ACTION]", error);
-	} finally {
-		revalidatePath(path);
-	}
+    return await prisma.like.create({
+      data: {
+        userId,
+        threadId,
+      },
+    });
+  } catch (error) {
+    console.log("[ERROR_TOGGLE_LIKE_ACTION]", error);
+  } finally {
+    revalidatePath(path);
+  }
 }
 
 /**
@@ -421,34 +437,35 @@ export async function toggleLikeAction({
  * @return {Promise<ToggleBookmarkActionType>} - The result of the toggle bookmark action.
  */
 export async function toggleBookmarkAction({
-	userId = "",
-	threadId = "",
-	path,
+  userId = "",
+  threadId = "",
+  path,
 }: ToggleBookmarkActionProps): Promise<ToggleBookmarkActionType> {
-	try {
-		const existingBookmark = await prisma.bookmark.findFirst({
-			where: {
-				userId,
-				threadId,
-			},
-		});
+  try {
+    verifyUser(userId);
+    const existingBookmark = await prisma.bookmark.findFirst({
+      where: {
+        userId,
+        threadId,
+      },
+    });
 
-		if (existingBookmark)
-			return await prisma.bookmark.delete({
-				where: { id: existingBookmark.id },
-			});
+    if (existingBookmark)
+      return await prisma.bookmark.delete({
+        where: { id: existingBookmark.id },
+      });
 
-		return await prisma.bookmark.create({
-			data: {
-				userId,
-				threadId,
-			},
-		});
-	} catch (error) {
-		console.log("[ERROR_TOGGLE_BOOKMARK_ACTION]", error);
-	} finally {
-		revalidatePath(path || "/home");
-	}
+    return await prisma.bookmark.create({
+      data: {
+        userId,
+        threadId,
+      },
+    });
+  } catch (error) {
+    console.log("[ERROR_TOGGLE_BOOKMARK_ACTION]", error);
+  } finally {
+    revalidatePath(path || "/home");
+  }
 }
 
 /**
@@ -458,23 +475,24 @@ export async function toggleBookmarkAction({
  * @return {Promise<number>} - The total number of bookmarks.
  */
 export async function getTotalBookmarksAction(
-	userId: string,
+  userId: string,
 ): Promise<GetTotalBookmarksActionType> {
-	try {
-		if (!userId) throw new Error("userId required");
+  try {
+    verifyUser(userId);
+    if (!userId) throw new Error("userId required");
 
-		return await prisma.thread.count({
-			where: {
-				bookmarks: {
-					some: {
-						userId,
-					},
-				},
-			},
-		});
-	} catch (error) {
-		console.log("[ERROR_GET_BOOKMARKS_ACTION]", error);
-	}
+    return await prisma.thread.count({
+      where: {
+        bookmarks: {
+          some: {
+            userId,
+          },
+        },
+      },
+    });
+  } catch (error) {
+    console.log("[ERROR_GET_BOOKMARKS_ACTION]", error);
+  }
 }
 
 /**
@@ -485,20 +503,21 @@ export async function getTotalBookmarksAction(
  * @return {Promise<DeleteBookmarksAction>} - The number of bookmarks deleted.
  */
 export async function deleteBookmarksAction(
-	userId: string,
-	path: string,
+  userId: string,
+  path: string,
 ): Promise<DeleteBookmarksAction> {
-	try {
-		if (!userId) throw new Error("userId required");
+  try {
+    verifyUser(userId);
+    if (!userId) throw new Error("userId required");
 
-		return await prisma.bookmark.deleteMany({
-			where: {
-				userId,
-			},
-		});
-	} catch (error) {
-		console.log("[ERROR_DELETE_BOOKMARKS_ACTION]", error);
-	} finally {
-		revalidatePath(path);
-	}
+    return await prisma.bookmark.deleteMany({
+      where: {
+        userId,
+      },
+    });
+  } catch (error) {
+    console.log("[ERROR_DELETE_BOOKMARKS_ACTION]", error);
+  } finally {
+    revalidatePath(path);
+  }
 }
