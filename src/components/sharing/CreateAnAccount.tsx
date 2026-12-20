@@ -70,7 +70,7 @@ const CreateAnAccount = () => {
       </Button>
 
       {(process.env.NODE_ENV === "development" ||
-        process.env.NEXT_PUBLIC_GUEST_LOGIN_ENABLED === "true") && (
+  process.env.NEXT_PUBLIC_GUEST_LOGIN_ENABLED === "true") && (
         <>
           <Button
             variant="outline"
