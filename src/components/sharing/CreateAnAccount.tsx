@@ -24,6 +24,11 @@ const CreateAnAccount = () => {
 
       const data = await response.json();
 
+      if (response.status === 429 || response.status === 410) {
+        toast.error(data.error || "Please try again later.");
+        return;
+      }
+
       if (!response.ok || !data.token) {
         throw new Error(data.error || "Guest login failed");
       }
@@ -44,7 +49,10 @@ const CreateAnAccount = () => {
         throw new Error("Sign-in incomplete");
       }
     } catch (error) {
-      console.error("[GUEST_LOGIN]", error);
+      console.error(
+        "[GUEST_LOGIN]",
+        error instanceof Error ? error.name : "Unknown error",
+      );
       toast.error("Unable to sign in as guest.");
     } finally {
       setLoading(false);
@@ -61,7 +69,8 @@ const CreateAnAccount = () => {
         Create Account
       </Button>
 
-      {process.env.NODE_ENV === "development" && (
+      {(process.env.NODE_ENV === "development" ||
+        process.env.NEXT_PUBLIC_GUEST_LOGIN_ENABLED === "true") && (
         <>
           <Button
             variant="outline"
@@ -72,14 +81,15 @@ const CreateAnAccount = () => {
             {loading ? (
               <Loader2 className="animate-spin" size={18} />
             ) : (
-              <User className="mr-2 h-4 w-4"/>
+              <User className="mr-2 h-4 w-4" />
             )}
 
             {loading ? "Signing in..." : "Continue as Guest"}
           </Button>
 
           <p className="text-xs text-gray-200 text-center">
-            Explore without creating an account.
+            Explore without registering. Your browser remembers your guest
+            account for 72 hours after guest sign-in.
           </p>
         </>
       )}

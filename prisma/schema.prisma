@@ -22,6 +22,7 @@ bio         String?  @db.VarChar(255)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
+  guestRemember           GuestRemember?
   threads                 Thread[]
   followers               Follower[]     @relation("UserFollowers")
   followings              Follower[]     @relation("UserFollowing")
@@ -106,4 +107,24 @@ enum ActionType {
 enum ParentType {
   User
   Post
+}
+
+// Shared guest sign-in quotas across server instances.
+model GuestLoginLimit {
+  key       String   @id
+  count     Int      @default(0)
+  expiresAt DateTime
+
+  @@index([expiresAt])
+}
+
+// Only the server can access guest recovery credentials.
+model GuestRemember {
+  userId        String   @id
+  tokenHash     String   @unique
+  originalEmail String
+  expiresAt     DateTime
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([expiresAt])
 }
